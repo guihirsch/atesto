@@ -4340,7 +4340,9 @@ class ReleaseMetadataTest(unittest.TestCase):
 
     def test_changelog_documents_provider_neutral_release(self) -> None:
         changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-        marker = f"## [{package_version()}]"
+        # A release provider-neutral (JSON/GitHub/GitLab, container, snippets,
+        # README) foi a 0.3.0; releases seguintes nao repetem os termos.
+        marker = "## [0.3.0]"
         self.assertIn(marker, changelog)
         entry = (
             changelog.split(marker, 1)[1].split("\n## [", 1)[0].lower()
