@@ -105,11 +105,24 @@ def _parser() -> argparse.ArgumentParser:
         help="compatibilidade; o check ja e local por padrao",
     )
     check.add_argument("--no-test", action="store_true")
+    check.add_argument(
+        "--allow-squash",
+        action="store_true",
+        help=(
+            "aceita head fora do historico quando o tree_sha256 confere "
+            "(evidencia tree-bound de PR squash-merged)"
+        ),
+    )
     check.add_argument("--json", action="store_true")
     check.add_argument("--quiet", action="store_true")
 
     doctor = sub.add_parser("doctor", help="diagnostica o repo")
     doctor.add_argument("--root", default=".")
+    doctor.add_argument(
+        "--allow-squash",
+        action="store_true",
+        help="trata evidencia tree-bound (head orfao) como fresca",
+    )
 
     fingerprint = sub.add_parser("fingerprint", help="imprime o tree hash")
     fingerprint.add_argument("--root", default=".")
@@ -237,6 +250,7 @@ def _run_check(args: argparse.Namespace) -> int:
         slug=args.slug,
         ci=args.ci,
         run_test=not args.no_test,
+        allow_squash=args.allow_squash,
     )
     if args.json:
         print(json.dumps(result, ensure_ascii=True, indent=2))
@@ -250,6 +264,11 @@ def _run_check(args: argparse.Namespace) -> int:
             for problem in result["problems"]:
                 print(f"FAIL  {problem}")
         else:
+            if result.get("tree_bound"):
+                print(
+                    "atesto: evidencia tree-bound "
+                    "(head fora do historico, arvore confere)"
+                )
             print("atesto: ok")
         if result["test_exit"] not in (None, 0):
             print(f"FAIL  test_cmd exit={result['test_exit']}")
@@ -258,7 +277,7 @@ def _run_check(args: argparse.Namespace) -> int:
 
 def _run_doctor(args: argparse.Namespace) -> int:
     root = _root(args.root)
-    report = core.doctor_report(root)
+    report = core.doctor_report(root, allow_squash=args.allow_squash)
     head = report["head"]
     if head:
         print(f"git: ok ({head[:12]})")

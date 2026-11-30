@@ -185,6 +185,17 @@ def is_ancestor(root: Path, ancestor: str, descendant: str) -> bool:
     )
 
 
+def commit_exists(root: Path, ref: str) -> bool:
+    return (
+        git(
+            root,
+            ["cat-file", "-e", f"{ref}^{{commit}}"],
+            check=False,
+        ).returncode
+        == 0
+    )
+
+
 def changed_paths(root: Path, base: str, head: str = "HEAD") -> list[str]:
     raw = git_bytes(root, ["diff", "--name-only", "-z", f"{base}...{head}"])
     return [item for item in _decode(raw).split("\0") if item]
@@ -621,6 +632,7 @@ def _validate_proof(
     config: Config,
     head: str,
     current: dict[str, Any],
+    allow_squash: bool = False,
 ) -> tuple[dict[str, Any] | None, list[str]]:
     problems: list[str] = []
     path = directory / "proof.json"
@@ -638,16 +650,28 @@ def _validate_proof(
         problems.append("proof.json kind precisa ser command")
     problems.extend(_validate_tool(data, "proof.json"))
     proof_head = str(data.get("head") or "").strip().lower()
+    tree_hash = str(data.get("tree_sha256") or "").strip().lower()
+    tree_ok = (
+        re.fullmatch(r"[0-9a-f]{64}", tree_hash) is not None
+        and tree_hash == current["tree_sha256"]
+    )
     if not re.fullmatch(r"[0-9a-f]{7,64}", proof_head):
         problems.append("proof.json head invalido")
-    elif not is_ancestor(root, proof_head, head):
+    elif not commit_exists(root, proof_head):
+        if not (allow_squash and tree_ok):
+            problems.append(
+                f"proof.json head {proof_head[:12]} nao existe e a arvore "
+                "nao corresponde (squash sem evidencia tree-bound)"
+            )
+    elif not is_ancestor(root, proof_head, head) and not (
+        allow_squash and tree_ok
+    ):
         problems.append(
             f"proof.json head {proof_head[:12]} nao e ancestral de {head[:12]}"
         )
-    tree_hash = str(data.get("tree_sha256") or "").strip().lower()
     if not re.fullmatch(r"[0-9a-f]{64}", tree_hash):
         problems.append("proof.json tree_sha256 invalido")
-    elif tree_hash != current["tree_sha256"]:
+    elif not tree_ok:
         problems.append(
             "prova stale: a arvore de codigo mudou depois da prova"
         )
@@ -736,6 +760,7 @@ def _validate_review(
     config: Config,
     head: str,
     current: dict[str, Any],
+    allow_squash: bool = False,
 ) -> tuple[dict[str, Any] | None, list[str]]:
     problems: list[str] = []
     path = directory / "review.json"
@@ -755,16 +780,28 @@ def _validate_review(
     if not intent:
         problems.append("review.json intent vazio")
     review_head = str(data.get("head") or "").strip().lower()
+    tree_hash = str(data.get("tree_sha256") or "").strip().lower()
+    tree_ok = (
+        re.fullmatch(r"[0-9a-f]{64}", tree_hash) is not None
+        and tree_hash == current["tree_sha256"]
+    )
     if not re.fullmatch(r"[0-9a-f]{7,64}", review_head):
         problems.append("review.json head invalido")
-    elif not is_ancestor(root, review_head, head):
+    elif not commit_exists(root, review_head):
+        if not (allow_squash and tree_ok):
+            problems.append(
+                f"review.json head {review_head[:12]} nao existe e a arvore "
+                "nao corresponde (squash sem evidencia tree-bound)"
+            )
+    elif not is_ancestor(root, review_head, head) and not (
+        allow_squash and tree_ok
+    ):
         problems.append(
             f"review.json head {review_head[:12]} nao e ancestral de {head[:12]}"
         )
-    tree_hash = str(data.get("tree_sha256") or "").strip().lower()
     if not re.fullmatch(r"[0-9a-f]{64}", tree_hash):
         problems.append("review.json tree_sha256 invalido")
-    elif tree_hash != current["tree_sha256"]:
+    elif not tree_ok:
         problems.append("review.json tree_sha256 nao corresponde a arvore")
     if str(data.get("verdict") or "").strip() != "APPROVED":
         problems.append("review.json verdict precisa ser APPROVED")
@@ -784,7 +821,12 @@ def _validate_review(
     findings = data.get("findings")
     if not isinstance(findings, list):
         problems.append("review.json findings precisa ser lista")
-    if review_head and review_head != head:
+    if (
+        review_head
+        and review_head != head
+        and commit_exists(root, review_head)
+        and is_ancestor(root, review_head, head)
+    ):
         changed = changed_paths(root, review_head, head)
         review_paths = config.review_artifacts_paths or [config.artifacts_root]
         stale = [
@@ -807,6 +849,7 @@ def _find_artifact_dir(
     base: str | None,
     head: str,
     current: dict[str, Any],
+    allow_squash: bool = False,
 ) -> Path:
     base_path = _safe_artifacts_root(root, config.artifacts_root)
     if slug:
@@ -839,14 +882,14 @@ def _find_artifact_dir(
         valid: list[Path] = []
         for candidate in candidates:
             _data, problems = _validate_proof(
-                candidate, root, config, head, current
+                candidate, root, config, head, current, allow_squash
             )
             if problems:
                 continue
             review_path = candidate / "review.json"
             if review_path.exists():
                 _review, review_problems = _validate_review(
-                    candidate, root, config, head, current
+                    candidate, root, config, head, current, allow_squash
                 )
                 if review_problems:
                     raise GateError(
@@ -984,6 +1027,7 @@ def check(
     slug: str | None = None,
     ci: bool = False,
     run_test: bool = True,
+    allow_squash: bool = False,
 ) -> dict[str, Any]:
     if ci:
         if not base:
@@ -1097,16 +1141,30 @@ def check(
     head = git_head(root)
     current = tree_fingerprint(root, config, ref="HEAD" if ci else None)
     directory = _find_artifact_dir(
-        root, config, slug, base, head, current
+        root, config, slug, base, head, current, allow_squash
     )
-    proof, problems = _validate_proof(directory, root, config, head, current)
+    proof, problems = _validate_proof(
+        directory, root, config, head, current, allow_squash
+    )
 
     review = None
     if "review" in config.require or (directory / "review.json").exists():
         review, review_problems = _validate_review(
-            directory, root, config, head, current
+            directory, root, config, head, current, allow_squash
         )
         problems.extend(review_problems)
+
+    tree_bound = False
+    if proof is not None:
+        proof_head = str(proof.get("head") or "").strip().lower()
+        if (
+            allow_squash
+            and proof_head
+            and proof.get("tree_sha256") == current["tree_sha256"]
+        ):
+            tree_bound = not commit_exists(
+                root, proof_head
+            ) or not is_ancestor(root, proof_head, head)
 
     if base and proof is not None:
         changed = changed_paths(root, base)
@@ -1160,6 +1218,7 @@ def check(
         "test_timeout_seconds": config.test_timeout_seconds,
         "timed_out": timed_out,
         "tree_sha256": current["tree_sha256"],
+        "tree_bound": tree_bound,
         "dirty": current["dirty"],
         "dirty_paths": current["dirty_paths"],
     }
@@ -1644,7 +1703,7 @@ def _doctor_tool(data: dict[str, Any] | None) -> str:
 
 
 def _doctor_artifacts(
-    root: Path, config: Config
+    root: Path, config: Config, allow_squash: bool = False
 ) -> tuple[list[dict[str, Any]], list[str], str]:
     """Inspeciona os artefatos sem escrever e sem abortar no primeiro erro."""
     entries: list[dict[str, Any]] = []
@@ -1710,7 +1769,7 @@ def _doctor_artifacts(
             found_proof = True
             try:
                 proof_data, proof_problems = _validate_proof(
-                    directory, root, config, head, current
+                    directory, root, config, head, current, allow_squash
                 )
             except (AtestoError, OSError) as exc:
                 proof_data, proof_problems = None, [str(exc)]
@@ -1731,7 +1790,7 @@ def _doctor_artifacts(
         elif review_path.is_file():
             try:
                 review_data, review_problems = _validate_review(
-                    directory, root, config, head, current
+                    directory, root, config, head, current, allow_squash
                 )
             except (AtestoError, OSError) as exc:
                 review_data, review_problems = None, [str(exc)]
@@ -1754,7 +1813,7 @@ def _doctor_artifacts(
     return entries, issues, ArtifactStatus.PRESENT
 
 
-def doctor_report(root: Path) -> dict[str, Any]:
+def doctor_report(root: Path, allow_squash: bool = False) -> dict[str, Any]:
     """Diagnostica config, evidencia e hook sem escrever no repo.
 
     Le a config crua primeiro: uma config que a validacao estrita rejeita
@@ -1877,7 +1936,7 @@ def doctor_report(root: Path) -> dict[str, Any]:
         report["config_version"] = config.version
 
     artifacts, artifact_issues, artifacts_state = _doctor_artifacts(
-        root, config
+        root, config, allow_squash
     )
     report["artifacts"] = artifacts
     report["artifacts_state"] = artifacts_state
