@@ -663,11 +663,12 @@ def _validate_proof(
                 f"proof.json head {proof_head[:12]} nao existe e a arvore "
                 "nao corresponde (squash sem evidencia tree-bound)"
             )
-    elif not is_ancestor(root, proof_head, head):
-        if not (allow_squash and tree_ok):
-            problems.append(
-                f"proof.json head {proof_head[:12]} nao e ancestral de {head[:12]}"
-            )
+    elif not is_ancestor(root, proof_head, head) and not (
+        allow_squash and tree_ok
+    ):
+        problems.append(
+            f"proof.json head {proof_head[:12]} nao e ancestral de {head[:12]}"
+        )
     if not re.fullmatch(r"[0-9a-f]{64}", tree_hash):
         problems.append("proof.json tree_sha256 invalido")
     elif not tree_ok:
@@ -792,11 +793,12 @@ def _validate_review(
                 f"review.json head {review_head[:12]} nao existe e a arvore "
                 "nao corresponde (squash sem evidencia tree-bound)"
             )
-    elif not is_ancestor(root, review_head, head):
-        if not (allow_squash and tree_ok):
-            problems.append(
-                f"review.json head {review_head[:12]} nao e ancestral de {head[:12]}"
-            )
+    elif not is_ancestor(root, review_head, head) and not (
+        allow_squash and tree_ok
+    ):
+        problems.append(
+            f"review.json head {review_head[:12]} nao e ancestral de {head[:12]}"
+        )
     if not re.fullmatch(r"[0-9a-f]{64}", tree_hash):
         problems.append("review.json tree_sha256 invalido")
     elif not tree_ok:
@@ -819,24 +821,24 @@ def _validate_review(
     findings = data.get("findings")
     if not isinstance(findings, list):
         problems.append("review.json findings precisa ser lista")
-    if review_head and review_head != head:
-        if commit_exists(root, review_head) and is_ancestor(
-            root, review_head, head
-        ):
-            changed = changed_paths(root, review_head, head)
-            review_paths = config.review_artifacts_paths or [config.artifacts_root]
-            stale = [
-                item
-                for item in changed
-                if not is_excluded(item, [*config.excludes_for(root), *review_paths])
-            ]
-            if stale:
-                problems.append(
-                    "review stale: mudou depois do head revisado: "
-                    + ", ".join(stale[:5])
-                )
-        # Head orfao/missing: a comparacao de arvore acima ja decidiu; nao
-        # ha diff para inspecionar quando o commit nao esta no repo.
+    if (
+        review_head
+        and review_head != head
+        and commit_exists(root, review_head)
+        and is_ancestor(root, review_head, head)
+    ):
+        changed = changed_paths(root, review_head, head)
+        review_paths = config.review_artifacts_paths or [config.artifacts_root]
+        stale = [
+            item
+            for item in changed
+            if not is_excluded(item, [*config.excludes_for(root), *review_paths])
+        ]
+        if stale:
+            problems.append(
+                "review stale: mudou depois do head revisado: "
+                + ", ".join(stale[:5])
+            )
     return data, problems
 
 
