@@ -17,8 +17,8 @@ Every snippet pins `ghcr.io/guihirsch/atesto:0.3.1`, fetches full history, sets
 must match `pyproject.toml`; `tests/test_atesto.py::CISnippetTest` fails when a
 snippet drifts.
 
-The published 0.3.0 image digest is
-`sha256:bdd41341c8a1dc9a7cfb535f4288aa889ac1a754877dc67bcb2673a9f59daa19`;
+The published 0.3.1 image digest is
+`sha256:d6026b6c2cd19b0cefe05a7a2c95fc5d1efd38562a4e634f299c7ac84ca7be35`;
 prefer it in production.
 
 `jenkins.stage.groovy` is the additive form: paste the stage inside an
