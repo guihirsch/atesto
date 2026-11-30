@@ -21,7 +21,7 @@ mkdir atesto-demo && cd atesto-demo
 git init
 git config user.email you@example.com
 git config user.name "Your Name"
-python -m pip install "atesto==0.3.0"
+python -m pip install "atesto==0.3.1"
 
 # 2. Enable the gate and commit the config with the code
 atesto init --require proof,review
@@ -371,7 +371,7 @@ it. The head may lower it, or add one when the base has none.
 `proof.json` and `review.json` record the producing tool:
 
 ```json
-"tool": { "name": "atesto", "version": "0.3.0" }
+"tool": { "name": "atesto", "version": "0.3.1" }
 ```
 
 The shape is validated when present; artifacts written by older versions
@@ -414,9 +414,9 @@ recorded, so keep secrets out of arguments too).
 - `integrations/github-actions/atesto-gate.yml` is an **optional new workflow**
   outside the Python package. It never edits an existing CI. If you are not
   responsible for the repo's CI, use the local hook and attach the evidence to
-  the PR instead. It pins `atesto==0.3.0` with a sha256, installs with
+  the PR instead. It pins `atesto==0.3.1` with a sha256, installs with
   `--require-hashes --no-deps` on Python 3.12, and runs `atesto --version`
-  before the gate. It becomes runnable once 0.3.0 is published on PyPI.
+  before the gate. It becomes runnable once 0.3.1 is published on PyPI.
 - `integrations/hooks/pre-push` is the reference hook; `atesto hooks install`
   writes the same behavior inline. Both are optional adapters, not core.
 
@@ -424,7 +424,7 @@ recorded, so keep secrets out of arguments too).
 
 `integrations/ci/` contains additive snippets for GitLab, GitHub, Jenkins,
 CircleCI and Buildkite. Each one runs the published container image
-(`ghcr.io/guihirsch/atesto:0.3.0`), fetches full history so `check --ci` can
+(`ghcr.io/guihirsch/atesto:0.3.1`), fetches full history so `check --ci` can
 read the base config, sets the base ref and runs only the gate. The version in
 the snippets must match `pyproject.toml`; `CISnippetTest` fails on drift.
 
@@ -465,10 +465,10 @@ review generation on a machine that has the provider CLI, not in the gate job.
 | Host | Snippet | Full history | Base ref | Gate command |
 | --- | --- | --- | --- | --- |
 | GitLab | `integrations/ci/gitlab-ci.yml` | `GIT_DEPTH: "0"` | `origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME` | `atesto check --ci --base "origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"` |
-| GitHub | `integrations/ci/github-actions.yml` | `fetch-depth: 0` | `origin/${{ github.base_ref }}` | `docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo" -w /repo ghcr.io/guihirsch/atesto:0.3.0 check --ci --base "$BASE_REF"` |
-| Jenkins | `integrations/ci/jenkins.Jenkinsfile` | `depth: 0, shallow: false` | `origin/$CHANGE_TARGET` | `docker run --rm --user "$(id -u):$(id -g)" -v "$WORKSPACE:/repo" -w /repo ghcr.io/guihirsch/atesto:0.3.0 check --ci --base "$BASE_REF"` |
-| CircleCI | `integrations/ci/circleci.yml` | `git fetch --unshallow` | `ATESTO_BASE_REF` (default `origin/main`) | `docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo" -w /repo ghcr.io/guihirsch/atesto:0.3.0 check --ci --base "$BASE_REF"` |
-| Buildkite | `integrations/ci/buildkite.yml` | `git fetch --unshallow` | `BUILDKITE_PULL_REQUEST_BASE_BRANCH` (default `main`) | `docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo" -w /repo ghcr.io/guihirsch/atesto:0.3.0 check --ci --base "$BASE_REF"` |
+| GitHub | `integrations/ci/github-actions.yml` | `fetch-depth: 0` | `origin/${{ github.base_ref }}` | `docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo" -w /repo ghcr.io/guihirsch/atesto:0.3.1 check --ci --base "$BASE_REF"` |
+| Jenkins | `integrations/ci/jenkins.Jenkinsfile` | `depth: 0, shallow: false` | `origin/$CHANGE_TARGET` | `docker run --rm --user "$(id -u):$(id -g)" -v "$WORKSPACE:/repo" -w /repo ghcr.io/guihirsch/atesto:0.3.1 check --ci --base "$BASE_REF"` |
+| CircleCI | `integrations/ci/circleci.yml` | `git fetch --unshallow` | `ATESTO_BASE_REF` (default `origin/main`) | `docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo" -w /repo ghcr.io/guihirsch/atesto:0.3.1 check --ci --base "$BASE_REF"` |
+| Buildkite | `integrations/ci/buildkite.yml` | `git fetch --unshallow` | `BUILDKITE_PULL_REQUEST_BASE_BRANCH` (default `main`) | `docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo" -w /repo ghcr.io/guihirsch/atesto:0.3.1 check --ci --base "$BASE_REF"` |
 
 Every snippet is additive: copy it as a new job, workflow or step and leave
 the rest of the pipeline alone. If `docs/atesto/` has more than one slug, add
@@ -492,7 +492,7 @@ so keep the snippet and `atesto.json` in CODEOWNERS.
   consistent and current.
 - A dirty submodule is bound by its HEAD, status and tracked diff. Content of
   untracked files inside the submodule is still not hashed.
-- The CI template pins the published 0.3.0 wheel by sha256. Keep the workflow
+- The CI template pins the published 0.3.1 wheel by sha256. Keep the workflow
   and `atesto.json` in CODEOWNERS; a PR that can edit the workflow can replace
   the gate.
 - `--ci` does not allow a PR to change `test_cmd`, `artifacts_root`,
@@ -502,7 +502,7 @@ so keep the snippet and `atesto.json` in CODEOWNERS.
 
 ## Release
 
-0.3.0 ships a reproducible wheel to PyPI and a matching image to GHCR:
+0.3.1 ships a reproducible wheel to PyPI and a matching image to GHCR:
 
 - `[build-system]` stays permissive (`setuptools>=69`) so source builds are
   not tied to the release backend;
@@ -511,27 +511,27 @@ so keep the snippet and `atesto.json` in CODEOWNERS.
   `python -m build --no-isolation`, and sets `SOURCE_DATE_EPOCH=1795651200`
   (2026-11-26T00:00:00Z);
 - a clean checkout built with `umask 022` reproduces
-  `atesto-0.3.0-py3-none-any.whl` byte for byte. File permissions are stored
+  `atesto-0.3.1-py3-none-any.whl` byte for byte. File permissions are stored
   in the wheel zip, so a group-writable checkout (for example `umask 002`)
   changes the hash;
 - the gate template is the single source of truth for the release pin:
-  `atesto==0.3.0` with the published wheel sha256. The README does not repeat
+  `atesto==0.3.1` with the published wheel sha256. The README does not repeat
   the hash, so it cannot drift; `Dockerfile` and `container-publish.yml` have
   no hash defaults and require the value from their caller;
 - before the PyPI publish, `release.yml` builds the wheel with `umask 022` and
   compares its sha256 to the template pin. A mismatch stops the release before
   anything is uploaded;
 - after the PyPI publish, the `container` job in `release.yml` downloads the
-  published `atesto==0.3.0`, checks the hash again, builds and **loads** the
+  published `atesto==0.3.1`, checks the hash again, builds and **loads** the
   image, smokes it, verifies the version and wheel-hash labels, and only then
-  pushes `ghcr.io/guihirsch/atesto:0.3.0` and `:latest`.
+  pushes `ghcr.io/guihirsch/atesto:0.3.1` and `:latest`.
   `.github/workflows/container-publish.yml` remains available for manual
   dispatch; it requires the version and wheel hash (no defaults), downloads the
   PyPI wheel, verifies the supplied hash, and follows the same
   build/load/smoke/label/push order.
 - the PR container workflow builds a wheel from the current source with the
   same pinned environment and `umask 022`, then builds `Dockerfile.ci` and
-  smokes that local-wheel image. It is green before 0.3.0 exists on PyPI; the
+  smokes that local-wheel image. It is green before 0.3.1 exists on PyPI; the
   release `Dockerfile` keeps installing the published wheel with the hash.
 
 PyPI and GHCR are updated after the release commit is merged (post-merge).
@@ -543,7 +543,7 @@ tag is the minimum. Record the digest from the release image and use
 `ghcr.io/guihirsch/atesto@sha256:<digest>` in your job:
 
 ```bash
-docker buildx imagetools inspect ghcr.io/guihirsch/atesto:0.3.0
+docker buildx imagetools inspect ghcr.io/guihirsch/atesto:0.3.1
 # Copy the manifest digest, e.g.
 # ghcr.io/guihirsch/atesto@sha256:0123... in the snippet.
 ```
@@ -553,16 +553,16 @@ local rebuild:
 
 ```bash
 python -m pip download --no-deps --only-binary=:all: --dest dist \
-  "atesto==0.3.0"
-sha256sum dist/atesto-0.3.0-py3-none-any.whl
+  "atesto==0.3.1"
+sha256sum dist/atesto-0.3.1-py3-none-any.whl
 grep -o 'sha256:[0-9a-f]\{64\}' integrations/github-actions/atesto-gate.yml
 # The published wheel hash and the template pin must match.
 
-docker pull ghcr.io/guihirsch/atesto:0.3.0
-docker run --rm ghcr.io/guihirsch/atesto:0.3.0 --version
+docker pull ghcr.io/guihirsch/atesto:0.3.1
+docker run --rm ghcr.io/guihirsch/atesto:0.3.1 --version
 docker image inspect \
   --format '{{ index .Config.Labels "dev.atesto.wheel-sha256" }}' \
-  ghcr.io/guihirsch/atesto:0.3.0
+  ghcr.io/guihirsch/atesto:0.3.1
 # The image label must match the wheel hash; record the digest printed by pull.
 ```
 
@@ -574,7 +574,7 @@ git clone --no-hardlinks <repo> atesto-rebuild
 cd atesto-rebuild
 python -m pip install "build==1.6.1" "setuptools==84.2.1" "wheel==0.48.0"
 SOURCE_DATE_EPOCH=1795651200 python -m build --no-isolation
-sha256sum dist/atesto-0.3.0-py3-none-any.whl
+sha256sum dist/atesto-0.3.1-py3-none-any.whl
 ```
 
 Bump `pyproject.toml`/`VERSION`, the wheel pin, the image build arguments and
