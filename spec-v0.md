@@ -45,6 +45,9 @@ merged?". Atesto makes the claim falsifiable.
    invalidate proof.
 9. `atesto hooks install` writes a non-destructive pre-push hook.
 10. `python -m unittest discover -s tests` passes.
+11. `atesto check --allow-squash` accepts a head outside the history only when
+    `tree_sha256` matches the current tree; without the flag, the head must be
+    an ancestor (squash-merged evidence stays verifiable).
 
 ## OSS readiness (after v0)
 

@@ -1176,6 +1176,43 @@ class AtestoTest(unittest.TestCase):
             self.assertEqual(result.returncode, 1)
             self.assertIn("ancestral", result.stdout)
 
+    def test_proof_head_future_allow_squash_passa(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = make_repo(tmp)
+            init(repo)
+            proof(repo)
+            commit(repo)
+            future = self._future_commit(repo)
+            proof_path = repo / "docs" / "atesto" / "demo" / "proof.json"
+            data = json.loads(proof_path.read_text(encoding="utf-8"))
+            data["head"] = future
+            proof_path.write_text(json.dumps(data), encoding="utf-8")
+            commit(repo, "future head")
+            result = cli(repo, "check", "--allow-squash")
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("tree-bound", result.stdout)
+            result = cli(repo, "check", "--allow-squash", "--json")
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            payload = json.loads(result.stdout)
+            self.assertTrue(payload["tree_bound"])
+
+    def test_proof_head_future_allow_squash_tree_diferente_reprova(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = make_repo(tmp)
+            init(repo)
+            proof(repo)
+            commit(repo)
+            future = self._future_commit(repo)
+            proof_path = repo / "docs" / "atesto" / "demo" / "proof.json"
+            data = json.loads(proof_path.read_text(encoding="utf-8"))
+            data["head"] = future
+            proof_path.write_text(json.dumps(data), encoding="utf-8")
+            (repo / "app.py").write_text("x = 2\n", encoding="utf-8")
+            commit(repo, "future head e codigo novo")
+            result = cli(repo, "check", "--allow-squash")
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("stale", result.stdout + result.stderr)
+
     def test_review_head_future_reprova(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             repo = make_repo(tmp)
@@ -1203,6 +1240,55 @@ class AtestoTest(unittest.TestCase):
             result = cli(repo, "check")
             self.assertEqual(result.returncode, 1)
             self.assertIn("ancestral", result.stdout + result.stderr)
+
+    def test_review_head_future_allow_squash_passa(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = make_repo(tmp)
+            init(repo, require="proof,review")
+            proof(repo)
+            commit(repo)
+            cli(
+                repo,
+                "review",
+                "demo",
+                "--head",
+                "HEAD",
+                "--verdict",
+                "APPROVED",
+                "--reviewer",
+                "reviewer",
+            )
+            commit(repo)
+            future = self._future_commit(repo)
+            review_path = repo / "docs" / "atesto" / "demo" / "review.json"
+            data = json.loads(review_path.read_text(encoding="utf-8"))
+            data["head"] = future
+            review_path.write_text(json.dumps(data), encoding="utf-8")
+            commit(repo, "future review")
+            result = cli(repo, "check", "--allow-squash")
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            result = cli(repo, "check")
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("ancestral", result.stdout + result.stderr)
+
+    def test_doctor_allow_squash_mostra_prova_fresh(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = make_repo(tmp)
+            init(repo)
+            proof(repo)
+            commit(repo)
+            future = self._future_commit(repo)
+            proof_path = repo / "docs" / "atesto" / "demo" / "proof.json"
+            data = json.loads(proof_path.read_text(encoding="utf-8"))
+            data["head"] = future
+            proof_path.write_text(json.dumps(data), encoding="utf-8")
+            commit(repo, "future head")
+            result = cli(repo, "doctor")
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("proof invalida", result.stdout)
+            result = cli(repo, "doctor", "--allow-squash")
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("proof fresh", result.stdout)
 
     def test_review_verdict_reprova(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

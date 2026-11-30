@@ -1,5 +1,18 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- `check --allow-squash` (e `doctor --allow-squash`): aceita evidência
+  **tree-bound** quando o `head` registrado não é ancestral de `HEAD` (caso
+  típico de squash merge), desde que `tree_sha256` seja exatamente a árvore
+  atual; sem a flag, a regra de ancestralidade continua estrita. É a mesma
+  garantia de conteúdo: se a árvore confere, a prova/review se aplicam ao
+  código presente, independente do commit que o produziu. `check --json`
+  expõe `tree_bound`. Heads ausentes do repo agora falham com mensagem clara
+  em vez de erro de `git merge-base`.
+
 ## [0.3.0] - 2026-11-27
 
 ### Added

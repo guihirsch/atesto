@@ -57,7 +57,9 @@ approved.
 - `proof.json` exists in `docs/atesto/<slug>/`;
 - the proof command exited 0;
 - the proof output file matches its recorded size and SHA-256;
-- `proof.json.head` is an ancestor of `HEAD`;
+- `proof.json.head` is an ancestor of `HEAD`; with `--allow-squash`, a head
+  outside the history is accepted only when `tree_sha256` matches the current
+  tree exactly (evidence from a squash-merged PR stays verifiable);
 - `proof.json.tree_sha256` matches the current code tree (artifacts excluded);
 - if `review` is required, `review.json` is APPROVED, has enough reviewers,
   is bound to the same tree, and nothing outside the artifacts root changed
@@ -69,6 +71,13 @@ approved.
 
 Artifacts are excluded from the tree hash, so committing the evidence does not
 invalidate the proof.
+
+**Squash merges.** GitHub's default squash merge rewrites the PR commit and
+leaves the commit recorded in `proof.json.head` outside the merged history.
+`atesto check --allow-squash` accepts that case only when the recorded
+`tree_sha256` equals the current tree and the review is bound to the same
+tree; the head itself is provenance, the tree is the claim. The flag is
+opt-in: without it the ancestry rule stays strict.
 
 ## Threat model
 
