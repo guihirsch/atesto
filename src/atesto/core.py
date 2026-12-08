@@ -1703,18 +1703,32 @@ def _doctor_tool(data: dict[str, Any] | None) -> str:
 
 
 def _doctor_artifacts(
-    root: Path, config: Config, allow_squash: bool = False
+    root: Path,
+    config: Config,
+    allow_squash: bool = False,
+    scoped_slugs: set[str] | None = None,
 ) -> tuple[list[dict[str, Any]], list[str], str]:
-    """Inspeciona os artefatos sem escrever e sem abortar no primeiro erro."""
+    """Inspeciona os artefatos sem escrever e sem abortar no primeiro erro.
+
+    Com `scoped_slugs` (doctor --base), so os artefatos do diff viram
+    `issues`; os demais sao listados com o frescor calculado, mas marcados
+    fora de escopo e sem FAIL. `scoped_slugs=None` mantem a varredura
+    completa historica.
+    """
     entries: list[dict[str, Any]] = []
     issues: list[str] = []
     required = ", ".join(config.require)
+
+    def in_scope(slug: str) -> bool:
+        return scoped_slugs is None or slug in scoped_slugs
     try:
         base = _safe_artifacts_root(root, config.artifacts_root)
     except AtestoError as exc:
         return entries, [str(exc)], ArtifactStatus.UNREADABLE
     if not base.is_dir() or base.is_symlink():
-        if config.require:
+        # Com --base e diff vazio sob artifacts_root, raiz ausente nao e
+        # FAIL de artefato: nao ha artefato em escopo para validar.
+        if config.require and (scoped_slugs is None or scoped_slugs):
             issues.append(
                 f"artefatos ausentes em {config.artifacts_root} "
                 f"(exigido: {required})"
@@ -1730,7 +1744,7 @@ def _doctor_artifacts(
         message = f"artefatos ilegiveis em {config.artifacts_root}: {exc}"
         return entries, [message], ArtifactStatus.UNREADABLE
     if not slugs:
-        if config.require:
+        if config.require and (scoped_slugs is None or scoped_slugs):
             issues.append(
                 f"nenhum artefato em {config.artifacts_root} "
                 f"(exigido: {required})"
@@ -1759,12 +1773,14 @@ def _doctor_artifacts(
             "review_problems": [],
             "review_tool": "ausente",
             "review_required": review_required,
+            "in_scope": in_scope(slug),
         }
         if proof_path.is_symlink():
             found_proof = True
             entry["proof"] = ArtifactStatus.INVALID
             entry["proof_problems"] = ["proof.json nao pode ser symlink"]
-            issues.append(f"{slug}: proof.json nao pode ser symlink")
+            if in_scope(slug):
+                issues.append(f"{slug}: proof.json nao pode ser symlink")
         elif proof_path.is_file():
             found_proof = True
             try:
@@ -1780,13 +1796,17 @@ def _doctor_artifacts(
             )
             entry["proof_problems"] = list(proof_problems)
             entry["proof_tool"] = _doctor_tool(proof_data)
-            for problem in proof_problems:
-                issues.append(f"{slug}: {problem}")
+            if in_scope(slug):
+                for problem in proof_problems:
+                    issues.append(f"{slug}: {problem}")
+        elif scoped_slugs is not None and in_scope(slug):
+            issues.append(f"{slug}: proof.json ausente")
         review_path = directory / "review.json"
         if review_path.is_symlink():
             entry["review"] = ArtifactStatus.INVALID
             entry["review_problems"] = ["review.json nao pode ser symlink"]
-            issues.append(f"{slug}: review.json nao pode ser symlink")
+            if in_scope(slug):
+                issues.append(f"{slug}: review.json nao pode ser symlink")
         elif review_path.is_file():
             try:
                 review_data, review_problems = _validate_review(
@@ -1801,19 +1821,50 @@ def _doctor_artifacts(
             )
             entry["review_problems"] = list(review_problems)
             entry["review_tool"] = _doctor_tool(review_data)
-            for problem in review_problems:
-                issues.append(f"{slug}: {problem}")
-        elif review_required:
+            if in_scope(slug):
+                for problem in review_problems:
+                    issues.append(f"{slug}: {problem}")
+        elif review_required and in_scope(slug):
             issues.append(f"{slug}: review.json ausente (exigida)")
         entries.append(entry)
-    if not found_proof:
-        issues.append(
-            f"nenhum artefato com proof.json em {config.artifacts_root}"
-        )
+    if scoped_slugs is None:
+        if not found_proof:
+            issues.append(
+                f"nenhum artefato com proof.json em {config.artifacts_root}"
+            )
+    else:
+        for slug in sorted(scoped_slugs - set(slugs)):
+            issues.append(
+                f"{slug}: artefato do diff ausente em "
+                f"{config.artifacts_root}"
+            )
     return entries, issues, ArtifactStatus.PRESENT
 
 
-def doctor_report(root: Path, allow_squash: bool = False) -> dict[str, Any]:
+def _doctor_scope(
+    root: Path, config: Config, base: str
+) -> tuple[str, set[str]]:
+    """Slugs tocados pelo diff `base...HEAD` sob artifacts_root.
+
+    Espelha o `changed_paths` do `check --ci --base`: tres pontos a partir
+    da base resolvida. Levanta AtestoError se a base nao resolve ou o diff
+    nao pode ser lido; quem chama converte em issue do relatorio.
+    """
+    resolved = resolve_ref(root, base)
+    prefix = _norm(config.artifacts_root) + "/"
+    slugs: set[str] = set()
+    for path in changed_paths(root, resolved):
+        if not path.startswith(prefix):
+            continue
+        slug, sep, _rest = path[len(prefix) :].partition("/")
+        if sep and slug:
+            slugs.add(slug)
+    return resolved, slugs
+
+
+def doctor_report(
+    root: Path, allow_squash: bool = False, base: str | None = None
+) -> dict[str, Any]:
     """Diagnostica config, evidencia e hook sem escrever no repo.
 
     Le a config crua primeiro: uma config que a validacao estrita rejeita
@@ -1845,6 +1896,15 @@ def doctor_report(root: Path, allow_squash: bool = False) -> dict[str, Any]:
         "version": VERSION,
         "artifacts": [],
         "artifacts_state": ArtifactStatus.ABSENT,
+        "scope": {
+            "base": base,
+            "base_resolved": None,
+            "changed_slugs": [],
+            "in_scope": [],
+            "out_of_scope": [],
+            "in_scope_count": 0,
+            "out_of_scope_count": 0,
+        },
     }
     try:
         report["head"] = git_head(root)
@@ -1935,11 +1995,32 @@ def doctor_report(root: Path, allow_squash: bool = False) -> dict[str, Any]:
     if report["config_version"] is None and path is None:
         report["config_version"] = config.version
 
+    scoped_slugs: set[str] | None = None
+    if base is not None:
+        try:
+            resolved, scoped_slugs = _doctor_scope(root, config, base)
+        except (AtestoError, OSError) as exc:
+            add(f"base {base!r} invalida: {exc}")
+            scoped_slugs = set()
+        else:
+            report["scope"]["base_resolved"] = resolved
+            report["scope"]["changed_slugs"] = sorted(scoped_slugs)
+
     artifacts, artifact_issues, artifacts_state = _doctor_artifacts(
-        root, config, allow_squash
+        root, config, allow_squash, scoped_slugs
     )
     report["artifacts"] = artifacts
     report["artifacts_state"] = artifacts_state
+    in_scope_slugs = [
+        entry["slug"] for entry in artifacts if entry.get("in_scope", True)
+    ]
+    out_of_scope_slugs = [
+        entry["slug"] for entry in artifacts if not entry.get("in_scope", True)
+    ]
+    report["scope"]["in_scope"] = in_scope_slugs
+    report["scope"]["out_of_scope"] = out_of_scope_slugs
+    report["scope"]["in_scope_count"] = len(in_scope_slugs)
+    report["scope"]["out_of_scope_count"] = len(out_of_scope_slugs)
     for issue in artifact_issues:
         add(issue)
     report["ok"] = not issues

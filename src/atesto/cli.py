@@ -119,10 +119,19 @@ def _parser() -> argparse.ArgumentParser:
     doctor = sub.add_parser("doctor", help="diagnostica o repo")
     doctor.add_argument("--root", default=".")
     doctor.add_argument(
+        "--base",
+        default=None,
+        help=(
+            "escopa a validacao aos artefatos do diff base...HEAD; "
+            "historicos fora do diff sao listados sem FAIL"
+        ),
+    )
+    doctor.add_argument(
         "--allow-squash",
         action="store_true",
         help="trata evidencia tree-bound (head orfao) como fresca",
     )
+    doctor.add_argument("--json", action="store_true")
 
     fingerprint = sub.add_parser("fingerprint", help="imprime o tree hash")
     fingerprint.add_argument("--root", default=".")
@@ -277,7 +286,12 @@ def _run_check(args: argparse.Namespace) -> int:
 
 def _run_doctor(args: argparse.Namespace) -> int:
     root = _root(args.root)
-    report = core.doctor_report(root, allow_squash=args.allow_squash)
+    report = core.doctor_report(
+        root, allow_squash=args.allow_squash, base=args.base
+    )
+    if args.json:
+        print(json.dumps(report, ensure_ascii=True, indent=2))
+        return 0 if report["ok"] else 1
     head = report["head"]
     if head:
         print(f"git: ok ({head[:12]})")
@@ -315,23 +329,35 @@ def _run_doctor(args: argparse.Namespace) -> int:
         f"artefatos: {report['artifacts_state']} "
         f"({report['artifacts_root']})"
     )
+    if args.base is not None:
+        scope = report.get("scope") or {}
+        resolved = scope.get("base_resolved")
+        resolved_text = f" ({resolved[:12]})" if resolved else " (invalida)"
+        print(
+            f"base: {args.base}{resolved_text} "
+            f"artefatos em escopo: {scope.get('in_scope_count', 0)}, "
+            f"fora de escopo: {scope.get('out_of_scope_count', 0)}"
+        )
     for entry in report["artifacts"]:
+        scope_suffix = (
+            "" if entry.get("in_scope", True) else " (fora de escopo)"
+        )
         if entry["proof"] == "ausente":
-            print(f"artefato {entry['slug']}: proof ausente")
+            print(f"artefato {entry['slug']}: proof ausente{scope_suffix}")
         else:
             print(
                 f"artefato {entry['slug']}: proof {entry['proof']} "
-                f"(tool={entry['proof_tool']})"
+                f"(tool={entry['proof_tool']}){scope_suffix}"
             )
         if entry["review"] == "ausente":
-            if entry["review_required"]:
+            if entry["review_required"] and entry.get("in_scope", True):
                 print(
                     f"artefato {entry['slug']}: review ausente (exigida)"
                 )
         else:
             print(
                 f"artefato {entry['slug']}: review {entry['review']} "
-                f"(tool={entry['review_tool']})"
+                f"(tool={entry['review_tool']}){scope_suffix}"
             )
     if report["issues"]:
         for issue in report["issues"]:
