@@ -1,5 +1,22 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- `doctor --base <ref>` (e `doctor_report(..., base=<ref>)`): escopa a
+  validação de frescor aos artefatos cujo slug foi adicionado/alterado no
+  diff `base...HEAD` sob `artifacts_root`, espelhando o escopo do
+  `check --ci --base`. Artefatos históricos fora do diff são listados como
+  fora de escopo, sem FAIL; com diff vazio (`base == HEAD`) o relatório sai
+  ok se a config estiver ok. Sem `--base`, a varredura completa continua
+  intacta. `--allow-squash` compõe com `--base`, e base inválida/ilegível
+  vira issue explícita no relatório, sem traceback. O relatório expõe o
+  escopo aplicado em `scope` (`base`, `base_resolved`, `changed_slugs` e
+  contagens/listas em escopo vs. fora de escopo) e cada artefato ganha
+  `in_scope`; `doctor --json` emite o relatório estruturado e a saída
+  humana ganha uma linha `base: ...` informativa quando `--base` é usado.
+
 ## [0.3.1] - 2026-11-29
 
 ### Added

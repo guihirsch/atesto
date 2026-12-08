@@ -2118,6 +2118,251 @@ class AtestoTest(unittest.TestCase):
             self.assertIn("artefato demo", output)
             self.assertIn("stale", output)
 
+    def test_doctor_base_ignores_stale_history_outside_diff(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = make_repo(tmp)
+            init(repo)
+            proof(repo)
+            commit(repo)
+            base = git(repo, "rev-parse", "HEAD")
+            (repo / "app.py").write_text("x = 2\n", encoding="utf-8")
+            commit(repo, "code")
+            # Sem --base, a varredura completa continua reprovando o
+            # artefato historico stale (regressao do comportamento atual).
+            result = cli(repo, "doctor")
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("stale", result.stdout + result.stderr)
+            # Com --base, o diff so toca app.py: demo fica fora de escopo,
+            # e listada como historica, sem FAIL.
+            result = cli(repo, "doctor", "--base", base)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            output = result.stdout + result.stderr
+            self.assertIn(f"base: {base} ({base[:12]})", output)
+            self.assertIn("artefatos em escopo: 0, fora de escopo: 1", output)
+            self.assertIn(
+                "artefato demo: proof invalida "
+                f"(tool=atesto {package_version()}) (fora de escopo)",
+                output,
+            )
+            self.assertIn("atesto: ok", output)
+            self.assertNotIn("FAIL", output)
+            result = cli(repo, "doctor", "--base", base, "--json")
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            payload = json.loads(result.stdout)
+            self.assertTrue(payload["ok"])
+            self.assertEqual(payload["scope"]["base"], base)
+            self.assertEqual(payload["scope"]["base_resolved"], base)
+            self.assertEqual(payload["scope"]["changed_slugs"], [])
+            self.assertEqual(payload["scope"]["in_scope"], [])
+            self.assertEqual(payload["scope"]["out_of_scope"], ["demo"])
+            self.assertEqual(payload["scope"]["in_scope_count"], 0)
+            self.assertEqual(payload["scope"]["out_of_scope_count"], 1)
+            self.assertFalse(payload["artifacts"][0]["in_scope"])
+
+    def test_doctor_base_fails_when_diff_artifact_is_stale(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = make_repo(tmp)
+            init(repo)
+            proof(repo)
+            commit(repo)
+            base = git(repo, "rev-parse", "HEAD")
+            (repo / "app.py").write_text("x = 2\n", encoding="utf-8")
+            proof(repo)
+            commit(repo, "code and proof")
+            (repo / "app.py").write_text("x = 3\n", encoding="utf-8")
+            result = cli(repo, "doctor", "--base", base)
+            self.assertEqual(result.returncode, 1)
+            output = result.stdout + result.stderr
+            self.assertIn("artefatos em escopo: 1, fora de escopo: 0", output)
+            self.assertIn("stale", output)
+            self.assertIn("FAIL", output)
+            result = cli(repo, "doctor", "--base", base, "--json")
+            self.assertEqual(result.returncode, 1)
+            payload = json.loads(result.stdout)
+            self.assertFalse(payload["ok"])
+            self.assertEqual(payload["scope"]["changed_slugs"], ["demo"])
+            self.assertEqual(payload["scope"]["in_scope"], ["demo"])
+            self.assertEqual(payload["scope"]["out_of_scope"], [])
+            self.assertTrue(payload["artifacts"][0]["in_scope"])
+
+    def test_doctor_base_equal_head_is_ok_without_artifact_fail(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = make_repo(tmp)
+            init(repo)
+            proof(repo)
+            commit(repo)
+            (repo / "app.py").write_text("x = 2\n", encoding="utf-8")
+            commit(repo, "code")
+            result = cli(repo, "doctor", "--base", "HEAD")
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            output = result.stdout + result.stderr
+            self.assertIn("artefatos em escopo: 0, fora de escopo: 1", output)
+            self.assertIn("atesto: ok", output)
+            self.assertNotIn("FAIL", output)
+
+    def test_doctor_invalid_base_is_issue_not_traceback(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = make_repo(tmp)
+            init(repo)
+            proof(repo)
+            commit(repo)
+            result = cli(repo, "doctor", "--base", "ref-que-nao-existe")
+            self.assertEqual(result.returncode, 1)
+            output = result.stdout + result.stderr
+            self.assertNotIn("Traceback", output)
+            self.assertIn("base 'ref-que-nao-existe' invalida", output)
+            result = cli(
+                repo, "doctor", "--base", "ref-que-nao-existe", "--json"
+            )
+            self.assertEqual(result.returncode, 1)
+            self.assertNotIn("Traceback", result.stdout + result.stderr)
+            payload = json.loads(result.stdout)
+            self.assertFalse(payload["ok"])
+            self.assertEqual(payload["scope"]["base"], "ref-que-nao-existe")
+            self.assertIsNone(payload["scope"]["base_resolved"])
+
+    def test_doctor_base_ignora_historico_stale_fora_do_diff(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = make_repo(tmp)
+            init(repo)
+            proof(repo)
+            commit(repo)
+            base = git(repo, "rev-parse", "HEAD")
+            (repo / "app.py").write_text("x = 2\n", encoding="utf-8")
+            commit(repo, "code")
+            result = cli(repo, "doctor", "--base", base)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            output = result.stdout + result.stderr
+            self.assertIn("artefato demo: proof invalida", output)
+            self.assertIn("(fora de escopo)", output)
+            self.assertIn(
+                "artefatos em escopo: 0, fora de escopo: 1", output
+            )
+            self.assertIn("atesto: ok", output)
+            result = cli(repo, "doctor", "--base", base, "--json")
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            payload = json.loads(result.stdout)
+            self.assertTrue(payload["ok"])
+            self.assertEqual(payload["scope"]["base"], base)
+            self.assertEqual(payload["scope"]["base_resolved"], base)
+            self.assertEqual(payload["scope"]["changed_slugs"], [])
+            self.assertEqual(payload["scope"]["in_scope"], [])
+            self.assertEqual(payload["scope"]["out_of_scope"], ["demo"])
+            self.assertEqual(payload["scope"]["in_scope_count"], 0)
+            self.assertEqual(payload["scope"]["out_of_scope_count"], 1)
+            self.assertFalse(payload["artifacts"][0]["in_scope"])
+
+    def test_doctor_base_falha_quando_artefato_do_diff_esta_stale(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = make_repo(tmp)
+            init(repo)
+            proof(repo)
+            commit(repo)
+            base = git(repo, "rev-parse", "HEAD")
+            (repo / "app.py").write_text("x = 2\n", encoding="utf-8")
+            proof_path = repo / "docs" / "atesto" / "demo" / "proof.json"
+            proof_path.write_text(
+                proof_path.read_text(encoding="utf-8") + "\n",
+                encoding="utf-8",
+            )
+            commit(repo, "code e artefato tocado")
+            result = cli(repo, "doctor", "--base", base)
+            self.assertEqual(result.returncode, 1)
+            output = result.stdout + result.stderr
+            self.assertIn("demo: prova stale", output)
+            self.assertIn(
+                "artefatos em escopo: 1, fora de escopo: 0", output
+            )
+            self.assertNotIn("(fora de escopo)", output)
+
+    def test_doctor_sem_base_continua_reprovando_historico(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = make_repo(tmp)
+            init(repo)
+            proof(repo)
+            commit(repo)
+            (repo / "app.py").write_text("x = 2\n", encoding="utf-8")
+            commit(repo, "code")
+            result = cli(repo, "doctor")
+            self.assertEqual(result.returncode, 1)
+            output = result.stdout + result.stderr
+            self.assertIn("stale", output)
+            self.assertNotIn("fora de escopo", output)
+            result = cli(repo, "doctor", "--json")
+            payload = json.loads(result.stdout)
+            self.assertFalse(payload["ok"])
+            self.assertIsNone(payload["scope"]["base"])
+            self.assertEqual(payload["scope"]["in_scope"], ["demo"])
+            self.assertEqual(payload["scope"]["out_of_scope"], [])
+
+    def test_doctor_base_igual_head_ok_sem_fail_de_artefato(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = make_repo(tmp)
+            init(repo)
+            proof(repo)
+            commit(repo)
+            (repo / "app.py").write_text("x = 2\n", encoding="utf-8")
+            commit(repo, "code")
+            head = git(repo, "rev-parse", "HEAD")
+            result = cli(repo, "doctor", "--base", "HEAD")
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            output = result.stdout + result.stderr
+            self.assertIn(f"base: HEAD ({head[:12]})", output)
+            self.assertIn(
+                "artefatos em escopo: 0, fora de escopo: 1", output
+            )
+            self.assertIn("atesto: ok", output)
+
+    def test_doctor_base_invalida_vira_falha_tratada(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = make_repo(tmp)
+            init(repo)
+            proof(repo)
+            commit(repo)
+            result = cli(repo, "doctor", "--base", "ref-que-nao-existe")
+            self.assertEqual(result.returncode, 1)
+            output = result.stdout + result.stderr
+            self.assertNotIn("Traceback", output)
+            self.assertIn("base 'ref-que-nao-existe' invalida", output)
+            result = cli(
+                repo, "doctor", "--base", "ref-que-nao-existe", "--json"
+            )
+            self.assertEqual(result.returncode, 1)
+            payload = json.loads(result.stdout)
+            self.assertFalse(payload["ok"])
+            self.assertEqual(
+                payload["scope"]["base"], "ref-que-nao-existe"
+            )
+            self.assertIsNone(payload["scope"]["base_resolved"])
+            self.assertTrue(
+                any("base" in issue for issue in payload["issues"])
+            )
+
+    def test_doctor_base_compoe_com_allow_squash(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = make_repo(tmp)
+            init(repo)
+            proof(repo)
+            commit(repo)
+            base = git(repo, "rev-parse", "HEAD")
+            future = self._future_commit(repo)
+            proof_path = repo / "docs" / "atesto" / "demo" / "proof.json"
+            data = json.loads(proof_path.read_text(encoding="utf-8"))
+            data["head"] = future
+            proof_path.write_text(json.dumps(data), encoding="utf-8")
+            commit(repo, "future head")
+            result = cli(repo, "doctor", "--base", base)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("proof invalida", result.stdout)
+            result = cli(
+                repo, "doctor", "--base", base, "--allow-squash"
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("proof fresh", result.stdout)
+            self.assertIn(
+                "artefatos em escopo: 1, fora de escopo: 0", result.stdout
+            )
+
     def test_doctor_unreadable_config_still_reports_state(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             repo = make_repo(tmp)

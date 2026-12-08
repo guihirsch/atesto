@@ -132,7 +132,7 @@ atesto proof [--root .] [--no-output] <slug> -- <command>
 atesto review <slug> [--head HEAD] [--verdict APPROVED] [--reviewer NAME]...
 atesto review <slug> [--from-json PATH | --from-github-pr N | --from-gitlab-mr IID]
 atesto check [--root .] [--base origin/main] [--slug SLUG] [--ci] [--json]
-atesto doctor [--root .]
+atesto doctor [--root .] [--base origin/main] [--allow-squash] [--json]
 atesto hooks install|uninstall|status [--root .] [--force]
 atesto fingerprint [--root .] [--ref REF]
 ```
@@ -387,6 +387,30 @@ artifact freshness, hook status and tool version. It exits nonzero when it
 finds an issue, including missing required evidence when an artifacts root is
 absent or empty, so it shows why a gate would fail before `check` does. A
 missing hook is informational, not an issue.
+
+`doctor --base <ref>` scopes artifact-freshness validation to the slugs added
+or changed in the `base...HEAD` diff under `artifacts_root`, mirroring the
+scope of `check --ci --base`: historical artifacts outside the diff are listed
+as out of scope (`(fora de escopo)`) without failing, an empty diff
+(`base == HEAD`) reports ok when the config is ok, and an unreadable base ref
+becomes an explicit issue instead of a traceback. Without `--base`, the full
+sweep is unchanged. `--allow-squash` composes with `--base`. The applied scope
+(resolved base, changed slugs, in-scope vs. out-of-scope counts) is exposed in
+the `scope` field of the structured report (`doctor --json` /
+`doctor_report()`), and each artifact entry carries `in_scope`.
+
+`atesto doctor --base <ref>` scopes artifact freshness to the slugs added or
+changed in the `base...HEAD` diff under `artifacts_root` (the same scoping as
+`check --ci --base`): historical artifacts outside the diff are still listed
+— marked `(fora de escopo)` in text output — but do not fail the report, so
+the report is ok when the config and the in-scope artifacts are ok, including
+when the diff is empty (`--base HEAD`). Without `--base`, the full sweep is
+unchanged. `--allow-squash` composes with `--base`; an unresolvable base is an
+explicit issue in the report, not a traceback. The structured report
+(`doctor --json`, and `doctor_report(..., base=...)`) exposes the applied
+scope in a `scope` object (`base`, `base_resolved`, `changed_slugs`, and
+in-scope vs. out-of-scope slug lists/counts), and each artifact entry carries
+`in_scope`.
 
 ### Domain policy belongs to adapters
 
