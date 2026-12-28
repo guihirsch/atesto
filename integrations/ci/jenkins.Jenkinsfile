@@ -47,7 +47,7 @@ pipeline {
           # writable; the image itself runs as non-root.
           docker run --rm --user "$(id -u):$(id -g)" \
             -v "$WORKSPACE:/repo" -w /repo \
-            ghcr.io/guihirsch/atesto:0.3.1 \
+            ghcr.io/guihirsch/atesto:0.3.2 \
             check --ci --base "$BASE_REF"
         '''
       }
