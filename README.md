@@ -452,8 +452,8 @@ CircleCI and Buildkite. Each one runs the published container image
 read the base config, sets the base ref and runs only the gate. The version in
 the snippets must match `pyproject.toml`; `CISnippetTest` fails on drift.
 
-The published 0.3.1 image is also available by digest:
-`ghcr.io/guihirsch/atesto@sha256:d6026b6c2cd19b0cefe05a7a2c95fc5d1efd38562a4e634f299c7ac84ca7be35`.
+The published 0.3.2 image is also available by digest:
+`ghcr.io/guihirsch/atesto@sha256:c3e65ebd38d0034774666cb39d695745e699cf2ad4007d1174fc25d6b95b823b`.
 Prefer the digest in production; the version tag is the minimum.
 
 ### Generate the review before you commit
